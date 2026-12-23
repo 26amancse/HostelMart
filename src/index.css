@@ -1,0 +1,6 @@
+
+@import "./App.css";
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
