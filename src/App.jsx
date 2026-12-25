@@ -11,6 +11,11 @@ const categories = [
   "Electronics",
 ];
 
+const ADMIN_UID = "62dae658-a331-42b6-986a-d1640bbaef0e";
+// These two values only trigger the admin-entry check. They are NOT credentials.
+const ADMIN_HOSTEL_TRIGGER = "HOSTELMART-ADMIN";
+const ADMIN_ROOM_TRIGGER = "ACCESS-PORTAL";
+
 const initialForm = {
   name: "",
   category: "Food",
@@ -25,6 +30,9 @@ function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
+  const [adminMode, setAdminMode] = useState(false);
+  const [adminProducts, setAdminProducts] = useState([]);
+  const [statusBusyId, setStatusBusyId] = useState(null);
 
   const [hostelInput, setHostelInput] = useState("");
   const [roomInput, setRoomInput] = useState("");
@@ -42,6 +50,15 @@ function App() {
   const [activeCategory, setActiveCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("Home");
+  const [darkMode, setDarkMode] = useState(
+  localStorage.getItem("hostelmart-dark-mode") === "true"
+);
+
+useEffect(() => {
+  localStorage.setItem("hostelmart-dark-mode", darkMode);
+
+  document.body.classList.toggle("dark-mode", darkMode);
+}, [darkMode]);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [showSellForm, setShowSellForm] = useState(false);
 
@@ -142,6 +159,23 @@ function App() {
     setProfileSaving(true);
 
     try {
+      const isAdminTrigger =
+        hostelInput.trim().toUpperCase() === ADMIN_HOSTEL_TRIGGER &&
+        roomInput.trim().toUpperCase() === ADMIN_ROOM_TRIGGER;
+
+      // The entry combination is only a shortcut. The authenticated Supabase UID
+      // is the actual authorization check; never rely on the combination alone.
+      if (isAdminTrigger) {
+        if (!user || user.id !== ADMIN_UID) {
+          throw new Error("Admin access is not available for this account.");
+        }
+        setAdminMode(true);
+        setShowProfileForm(false);
+        setEntryError("");
+        return;
+      }
+
+      setAdminMode(false);
       let currentUser = user;
 
       // Create anonymous account only on first visit.
@@ -187,12 +221,44 @@ function App() {
       setEntryBusy(false);
     }
   }
+  // SWITCH TO A NEW USER
+  async function switchUser() {
+    const confirmed = window.confirm(
+      "Switch user? Your current anonymous account cannot be recovered after signing out."
+    );
 
-  // FETCH PRODUCTS FOR THIS HOSTEL
-  useEffect(() => {
-    if (!user || !profile) {
+    if (!confirmed) return;
+
+    setEntryBusy(true);
+    setEntryError("");
+
+    try {
+      const { error } = await supabase.auth.signOut();
+
+      if (error) throw error;
+
+      setUser(null);
+      setProfile(null);
+      setAdminMode(false);
       setProducts([]);
       setMyItems([]);
+      setAdminProducts([]);
+      setShowProfileForm(true);
+      setActiveTab("Home");
+      setSelectedProduct(null);
+
+    } catch (error) {
+      setEntryError(error.message || "Unable to switch user.");
+    } finally {
+      setEntryBusy(false);
+    }
+  }
+  // FETCH PRODUCTS FOR THIS HOSTEL OR ADMIN DASHBOARD
+  useEffect(() => {
+    if (!user || (!profile && !adminMode)) {
+      setProducts([]);
+      setMyItems([]);
+      setAdminProducts([]);
       setLoading(false);
       return;
     }
@@ -203,11 +269,26 @@ function App() {
       setLoading(true);
       setDbError("");
 
+      if (adminMode) {
+        const { data, error } = await supabase
+          .from("products")
+          .select("*")
+          .order("created_at", { ascending: false });
+
+        if (cancelled) return;
+        if (error) {
+          setDbError(error.message);
+        } else {
+          setAdminProducts(data || []);
+        }
+        setLoading(false);
+        return;
+      }
+
       const [marketResult, myResult] = await Promise.all([
         supabase
           .from("products")
           .select("*")
-          .eq("hostel", profile.hostel)
           .eq("status", "available")
           .order("created_at", { ascending: false }),
 
@@ -234,6 +315,8 @@ function App() {
         );
       } else {
         setMyItems(myResult.data || []);
+        console.log("CURRENT USER:", user.id);
+console.log("MY LISTINGS:", myResult.data);
       }
 
       setLoading(false);
@@ -244,8 +327,79 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [user, profile]);
+  }, [user, profile, adminMode]);
 
+  // CHANGE A LISTING'S STATUS (seller-owned rows or admin-authorized rows)
+  async function changeProductStatus(product, nextStatus) {
+    setStatusBusyId(product.id);
+    setDbError("");
+
+    try {
+      const { data, error } = await supabase
+        .from("products")
+        .update({ status: nextStatus })
+        .eq("id", product.id)
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      setMyItems((previous) =>
+        previous.map((item) => item.id === product.id ? data : item)
+      );
+      setProducts((previous) =>
+        nextStatus === "available"
+          ? [data, ...previous.filter((item) => item.id !== product.id)]
+          : previous.filter((item) => item.id !== product.id)
+      );
+      setAdminProducts((previous) =>
+        previous.map((item) => item.id === product.id ? data : item)
+      );
+    } catch (error) {
+      alert(error.message || "Unable to update this listing.");
+    } finally {
+      setStatusBusyId(null);
+    }
+  }
+// PERMANENTLY DELETE SELLER'S OWN LISTING
+async function deleteProduct(product) {
+  const confirmed = window.confirm(
+    `Are you sure you want to permanently delete "${product.name}"?`
+  );
+
+  if (!confirmed) return;
+
+  setStatusBusyId(product.id);
+  setDbError("");
+
+  try {
+    const { error } = await supabase
+      .from("products")
+      .delete()
+      .eq("id", product.id)
+      .eq("seller_id", user.id);
+
+    if (error) throw error;
+
+    setMyItems((previous) =>
+      previous.filter((item) => item.id !== product.id)
+    );
+
+    setProducts((previous) =>
+      previous.filter((item) => item.id !== product.id)
+    );
+
+    if (selectedProduct?.id === product.id) {
+      setSelectedProduct(null);
+    }
+
+    alert("Your listing has been deleted successfully!");
+  } catch (error) {
+    alert(error.message || "Unable to delete this listing.");
+  } finally {
+    setStatusBusyId(null);
+  }
+}
   // SEARCH AND CATEGORY FILTER
   const filteredProducts = products.filter((product) => {
     const matchesCategory =
@@ -339,7 +493,7 @@ function App() {
   }
 
   // HOSTEL ENTRY SCREEN
-  if (!profile || showProfileForm) {
+  if ((!profile || showProfileForm) && !adminMode) {
     return (
       <div className="app entry-app">
         <header className="topbar entry-topbar">
@@ -418,21 +572,78 @@ function App() {
           </span>
         </div>
 
-        <button
-          className="profile-button"
-          title="Update hostel details"
-          onClick={() => {
-            setShowProfileForm(true);
-            setSelectedProduct(null);
-            setShowSellForm(false);
-          }}
-        >
-          {profile.room.slice(0, 2).toUpperCase()}
-        </button>
+<button
+  className="profile-button"
+  onClick={() => setDarkMode((previous) => !previous)}
+  title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+>
+  {darkMode ? "☀️" : "🌙"}
+</button>
+
+{!adminMode && profile && (
+          <button
+            className="profile-button"
+            title="Update hostel details"
+            onClick={() => {
+              setShowProfileForm(true);
+              setSelectedProduct(null);
+              setShowSellForm(false);
+            }}
+          >
+            {profile.room.slice(0, 2).toUpperCase()}
+          </button>
+        )}
       </header>
 
       <main>
-        {selectedProduct ? (
+        {adminMode ? (
+          <section className="page-section">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
+              <div>
+                <p className="eyebrow">HOSTELMART CONTROL CENTER</p>
+                <h1>Admin Dashboard</h1>
+                <p className="form-subtitle">Manage listings across all hostels.</p>
+              </div>
+              <button className="primary-button" onClick={() => { setAdminMode(false); setShowProfileForm(false); }}>
+                Exit Admin
+              </button>
+            </div>
+
+            {dbError && <p className="entry-error" role="alert">{dbError}</p>}
+            {loading ? <p>Loading all listings...</p> : adminProducts.length === 0 ? (
+              <p className="empty-state">No listings found.</p>
+            ) : (
+              <div className="product-grid">
+                {adminProducts.map((product) => (
+                  <article className="product-card" key={product.id}>
+                    <div className="product-image" style={{ backgroundColor: product.color || "#eaf3eb" }}>
+                      <span>{product.emoji || "📦"}</span>
+                      <span className="available-label">{product.status}</span>
+                    </div>
+                    <div className="product-info">
+                      <p className="product-category">{product.hostel} · Room {product.room}</p>
+                      <h3>{product.name}</h3>
+                      <div className="product-bottom">
+                        <strong>₹{product.price}</strong>
+                        <span>{product.category}</span>
+                      </div>
+                      <p>Status: {product.status}</p>
+                      {product.status === "hidden" ? (
+                        <button className="primary-button" disabled={statusBusyId === product.id} onClick={() => changeProductStatus(product, "available")}>
+                          {statusBusyId === product.id ? "Restoring..." : "Restore listing"}
+                        </button>
+                      ) : (
+                        <button className="primary-button" disabled={statusBusyId === product.id} onClick={() => changeProductStatus(product, "hidden")}>
+                          {statusBusyId === product.id ? "Removing..." : "Remove listing"}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : selectedProduct ? (
           <section className="page-section">
             <button
               className="back-button"
@@ -464,7 +675,7 @@ function App() {
             <p>Available quantity: {selectedProduct.quantity}</p>
 
             <p>
-              Pickup location: Room {selectedProduct.room}
+               Pickup location: {selectedProduct.hostel} · Room {selectedProduct.room}
             </p>
 
             <p className="detail-note">
@@ -545,6 +756,9 @@ function App() {
         ) : activeTab === "My Items" ? (
           <section className="page-section">
             <h1>My listings</h1>
+            <p style={{ color: "red", fontSize: "20px" }}>
+  DELETE BUTTON TEST
+</p>
 
             <p className="form-subtitle">
               Products published using your account.
@@ -567,11 +781,13 @@ function App() {
             ) : (
               <div className="product-grid">
                 {myItems.map((product) => (
+                  
                   <article
                     className="product-card"
                     key={product.id}
                     onClick={() => setSelectedProduct(product)}
                   >
+                    {console.log("RENDERING MY ITEM:", product.name, product.status)}
                     <div
                       className="product-image"
                       style={{
@@ -591,6 +807,31 @@ function App() {
                       </div>
 
                       <p>Status: {product.status}</p>
+                    
+{product.status === "available" && (
+  <button
+    className="primary-button"
+    disabled={statusBusyId === product.id}
+    onClick={(event) => {
+      event.stopPropagation();
+      changeProductStatus(product, "sold");
+    }}
+  >
+    {statusBusyId === product.id ? "Updating..." : "Mark as sold"}
+  </button>
+)}
+
+<button
+  className="primary-button"
+  disabled={statusBusyId === product.id}
+  onClick={(event) => {
+    event.stopPropagation();
+    deleteProduct(product);
+  }}
+>
+  {statusBusyId === product.id ? "Deleting..." : "Delete listing"}
+</button>
+
                     </div>
                   </article>
                 ))}
@@ -601,7 +842,7 @@ function App() {
           <>
             <section className="welcome">
               <p className="eyebrow">
-                YOUR HOSTEL, YOUR MARKETPLACE
+               YOUR CAMPUS MARKETPLACE
               </p>
 
               <h1>
@@ -655,7 +896,7 @@ function App() {
               <div className="section-heading">
                 <div>
                   <h2>Fresh finds</h2>
-                  <p>Recently listed in {profile.hostel}</p>
+                  <p>Recently listed across HostelMart</p>
                 </div>
 
                 <span className="live-label">
@@ -751,29 +992,39 @@ function App() {
           </button>
 
           <button
-            className="nav-item"
-            onClick={() => {
-              setSelectedProduct(null);
-              setShowSellForm(true);
-              setPublishError("");
-            }}
-          >
-            <span className="nav-icon">＋</span>
-            <span>Sell</span>
-          </button>
+  className="nav-item"
+  onClick={() => {
+    setSelectedProduct(null);
+    setShowSellForm(true);
+    setPublishError("");
+  }}
+>
+  <span className="nav-icon">＋</span>
+  <span>Sell</span>
+</button>
 
-          <button
-            className={
-              activeTab === "My Items"
-                ? "nav-item active"
-                : "nav-item"
-            }
-            onClick={() => changeTab("My Items")}
-          >
-            <span className="nav-icon">▤</span>
-            <span>My Items</span>
-          </button>
-        </nav>
+<button
+  className={
+    activeTab === "My Items"
+      ? "nav-item active"
+      : "nav-item"
+  }
+  onClick={() => changeTab("My Items")}
+>
+  <span className="nav-icon">▤</span>
+  <span>My Items</span>
+</button>
+
+<button
+  className="nav-item"
+  onClick={switchUser}
+  disabled={entryBusy}
+>
+  <span className="nav-icon">⇄</span>
+  <span>Switch User</span>
+</button>
+
+</nav>
       )}
     </div>
   );

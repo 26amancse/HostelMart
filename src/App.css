@@ -448,3 +448,67 @@ button:disabled { cursor: wait; opacity: .7; }
   .sell-pickup { align-items: flex-start; }
   .sell-edit-note { display: none; }
 }
+/* HOSTELMART DARK MODE */
+
+body.dark-mode {
+  background: #111827;
+  color: #f3f4f6;
+}
+
+body.dark-mode .app {
+  background: #111827;
+  color: #f3f4f6;
+}
+
+body.dark-mode .topbar,
+body.dark-mode .bottom-nav {
+  background: #1f2937;
+  border-color: #374151;
+}
+
+body.dark-mode .product-card,
+body.dark-mode .form-card,
+body.dark-mode .page-section,
+body.dark-mode .welcome {
+  background: #1f2937;
+  color: #f3f4f6;
+  border-color: #374151;
+}
+
+body.dark-mode h1,
+body.dark-mode h2,
+body.dark-mode h3,
+body.dark-mode p,
+body.dark-mode label {
+  color: #f3f4f6;
+}
+
+body.dark-mode input,
+body.dark-mode select,
+body.dark-mode textarea {
+  background: #374151;
+  color: #ffffff;
+  border-color: #4b5563;
+}
+
+body.dark-mode input::placeholder,
+body.dark-mode textarea::placeholder {
+  color: #9ca3af;
+}
+
+body.dark-mode .nav-item {
+  color: #d1d5db;
+}
+
+body.dark-mode .nav-item.active {
+  color: #86efac;
+}
+
+body.dark-mode .search-box {
+  background: #1f2937;
+  border-color: #374151;
+}
+
+body.dark-mode .search-box input {
+  background: transparent;
+}
