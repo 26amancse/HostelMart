@@ -62,11 +62,14 @@ useEffect(() => {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [showSellForm, setShowSellForm] = useState(false);
 
-  // SELL FORM
-  const [form, setForm] = useState(initialForm);
-  const [publishing, setPublishing] = useState(false);
-  const [publishError, setPublishError] = useState("");
+ // SELL FORM
+const [form, setForm] = useState(initialForm);
+const [publishing, setPublishing] = useState(false);
+const [publishError, setPublishError] = useState("");
 
+// PRODUCT PHOTO
+const [productImage, setProductImage] = useState(null);
+const [imagePreview, setImagePreview] = useState("");
   // CHECK EXISTING SUPABASE SESSION
   useEffect(() => {
     let mounted = true;
@@ -434,6 +437,27 @@ async function deleteProduct(product) {
     setPublishError("");
 
     try {
+      let imageUrl = null;
+
+if (productImage) {
+  const fileExtension = productImage.name.split(".").pop();
+  const filePath = `${user.id}/${crypto.randomUUID()}.${fileExtension}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from("product-images")
+    .upload(filePath, productImage, {
+      contentType: productImage.type,
+      upsert: false,
+    });
+
+  if (uploadError) throw uploadError;
+
+  const { data: publicUrlData } = supabase.storage
+    .from("product-images")
+    .getPublicUrl(filePath);
+
+  imageUrl = publicUrlData.publicUrl;
+}
       const newProduct = {
         seller_id: user.id,
         hostel: profile.hostel,
@@ -443,6 +467,7 @@ async function deleteProduct(product) {
         quantity: Number(form.quantity),
         room: profile.room,
         status: "available",
+        image_url: imageUrl,
       };
 
       const { data, error } = await supabase
@@ -455,6 +480,8 @@ async function deleteProduct(product) {
 
       setProducts((previous) => [data, ...previous]);
       setMyItems((previous) => [data, ...previous]);
+      setProductImage(null);
+setImagePreview("");
 
       setForm(initialForm);
       setShowSellForm(false);
@@ -613,20 +640,37 @@ async function deleteProduct(product) {
             {loading ? <p>Loading all listings...</p> : adminProducts.length === 0 ? (
               <p className="empty-state">No listings found.</p>
             ) : (
-              <div className="product-grid">
-                {adminProducts.map((product) => (
-                  <article className="product-card" key={product.id}>
-                    <div className="product-image" style={{ backgroundColor: product.color || "#eaf3eb" }}>
-                      <span>{product.emoji || "📦"}</span>
-                      <span className="available-label">{product.status}</span>
-                    </div>
-                    <div className="product-info">
-                      <p className="product-category">{product.hostel} · Room {product.room}</p>
-                      <h3>{product.name}</h3>
-                      <div className="product-bottom">
-                        <strong>₹{product.price}</strong>
-                        <span>{product.category}</span>
-                      </div>
+            <div className="product-grid">
+  {adminProducts.map((product) => (
+    <article className="product-card" key={product.id}>
+      <div
+        className="product-image"
+        style={{ backgroundColor: product.color || "#eaf3eb" }}
+      >
+        {product.image_url ? (
+          <img
+            src={product.image_url}
+            alt={product.name}
+            className="product-photo"
+          />
+        ) : (
+          <span>{product.emoji || "📦"}</span>
+        )}
+
+        <span className="available-label">{product.status}</span>
+      </div>
+
+      <div className="product-info">
+        <p className="product-category">
+          {product.hostel} · Room {product.room}
+        </p>
+
+        <h3>{product.name}</h3>
+
+        <div className="product-bottom">
+          <strong>₹{product.price}</strong>
+          <span>{product.category}</span>
+        </div>
                       <p>Status: {product.status}</p>
                       {product.status === "hidden" ? (
                         <button className="primary-button" disabled={statusBusyId === product.id} onClick={() => changeProductStatus(product, "available")}>
@@ -652,15 +696,23 @@ async function deleteProduct(product) {
               ← Back to marketplace
             </button>
 
-            <div
-              className="detail-image"
-              style={{
-                backgroundColor:
-                  selectedProduct.color || "#eaf3eb",
-              }}
-            >
-              {selectedProduct.emoji || "📦"}
-            </div>
+          <div
+  className="detail-image"
+  style={{
+    backgroundColor:
+      selectedProduct.color || "#eaf3eb",
+  }}
+>
+  {selectedProduct.image_url ? (
+    <img
+      src={selectedProduct.image_url}
+      alt={selectedProduct.name}
+      className="product-photo"
+    />
+  ) : (
+    selectedProduct.emoji || "📦"
+  )}
+</div>
 
             <p className="product-category">
               {selectedProduct.category}
@@ -708,6 +760,59 @@ async function deleteProduct(product) {
 
             <div className="sell-layout">
               <form className="sell-form-card" onSubmit={addProduct}>
+                <div className="photo-upload-section">
+  <p className="form-label">Product Photo</p>
+
+  <div className="photo-buttons">
+    <label className="photo-button">
+      📷 Take Photo
+      <input
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) {
+            setProductImage(file);
+            setImagePreview(URL.createObjectURL(file));
+          }
+        }}
+      />
+    </label>
+
+    <label className="photo-button">
+      🖼️ Choose from Gallery
+      <input
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) {
+            setProductImage(file);
+            setImagePreview(URL.createObjectURL(file));
+          }
+        }}
+      />
+    </label>
+  </div>
+
+  {imagePreview && (
+    <div className="image-preview">
+      <img src={imagePreview} alt="Product preview" />
+      <button
+        type="button"
+        onClick={() => {
+          setProductImage(null);
+          setImagePreview("");
+        }}
+      >
+        Remove Photo
+      </button>
+    </div>
+  )}
+</div>
                 <div className="sell-card-title"><span className="sell-step">01</span><div><h2>Product details</h2><p>Tell your hostel mates what you're listing.</p></div></div>
 
                 <div className="sell-field">
@@ -779,38 +884,46 @@ async function deleteProduct(product) {
                 </button>
               </div>
             ) : (
-              <div className="product-grid">
-                {myItems.map((product) => (
-                  
-                  <article
-                    className="product-card"
-                    key={product.id}
-                    onClick={() => setSelectedProduct(product)}
-                  >
-                    {console.log("RENDERING MY ITEM:", product.name, product.status)}
-                    <div
-                      className="product-image"
-                      style={{
-                        backgroundColor:
-                          product.color || "#eaf3eb",
-                      }}
-                    >
-                      <span>{product.emoji || "📦"}</span>
-                    </div>
+             <div className="product-grid">
+  {myItems.map((product) => (
 
-                    <div className="product-info">
-                      <h3>{product.name}</h3>
+    <article
+      className="product-card"
+      key={product.id}
+      onClick={() => setSelectedProduct(product)}
+    >
+      {console.log("RENDERING MY ITEM:", product.name, product.status)}
 
-                      <div className="product-bottom">
-                        <strong>₹{product.price}</strong>
-                        <span>Room {product.room}</span>
-                      </div>
+      <div
+        className="product-image"
+        style={{
+          backgroundColor: product.color || "#eaf3eb",
+        }}
+      >
+        {product.image_url ? (
+          <img
+            src={product.image_url}
+            alt={product.name}
+            className="product-photo"
+          />
+        ) : (
+          <span>{product.emoji || "📦"}</span>
+        )}
+      </div>
 
-                      <p>Status: {product.status}</p>
-                    
-{product.status === "available" && (
-  <button
-    className="primary-button"
+      <div className="product-info">
+        <h3>{product.name}</h3>
+
+        <div className="product-bottom">
+          <strong>₹{product.price}</strong>
+          <span>Room {product.room}</span>
+        </div>
+
+        <p>Status: {product.status}</p>
+
+        {product.status === "available" && (
+          <button
+            className="primary-button"
     disabled={statusBusyId === product.id}
     onClick={(event) => {
       event.stopPropagation();
