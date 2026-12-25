@@ -757,7 +757,7 @@ async function deleteProduct(product) {
           <section className="page-section">
             <h1>My listings</h1>
             <p style={{ color: "red", fontSize: "20px" }}>
-  DELETE BUTTON TEST
+  
 </p>
 
             <p className="form-subtitle">
