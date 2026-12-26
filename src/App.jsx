@@ -1,6 +1,5 @@
 
 import { useEffect, useState } from "react";
-import "./App.css";
 import { supabase } from "./supabase";
 
 const categories = [
@@ -50,9 +49,7 @@ function App() {
   const [activeCategory, setActiveCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("Home");
-  const [darkMode, setDarkMode] = useState(
-  localStorage.getItem("hostelmart-dark-mode") === "true"
-);
+  const [darkMode, setDarkMode] = useState(false);
 
 useEffect(() => {
   localStorage.setItem("hostelmart-dark-mode", darkMode);
@@ -954,6 +951,12 @@ setImagePreview("");
         ) : (
           <>
             <section className="welcome">
+              <img
+                className="hostel-hero-photo"
+                src="/hostel-banner.png"
+                alt="Students spending time together in their hostel room"
+              />
+              <div className="welcome-copy">
               <p className="eyebrow">
                YOUR CAMPUS MARKETPLACE
               </p>
@@ -971,6 +974,7 @@ setImagePreview("");
               <p className="form-subtitle">
                 📍 {profile.hostel} · Room {profile.room}
               </p>
+              </div>
             </section>
 
             <div className="search-box">
@@ -1039,7 +1043,18 @@ setImagePreview("");
                           product.color || "#eaf3eb",
                       }}
                     >
-                      <span>{product.emoji || "📦"}</span>
+                      {product.image_url ? (
+                        <img
+                          src={product.image_url}
+                          alt={product.name}
+                          className="product-photo"
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none";
+                          }}
+                        />
+                      ) : (
+                        <span>{product.emoji || "📦"}</span>
+                      )}
 
                       <span className="available-label">
                         Available
@@ -1105,7 +1120,7 @@ setImagePreview("");
           </button>
 
           <button
-  className="nav-item"
+  className="nav-item nav-sell"
   onClick={() => {
     setSelectedProduct(null);
     setShowSellForm(true);
