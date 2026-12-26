@@ -951,31 +951,28 @@ setImagePreview("");
         ) : (
           <>
             <section className="welcome">
-              <img
-                className="hostel-hero-photo"
-                src="/hostel-banner.png"
-                alt="Students spending time together in their hostel room"
-              />
-              <div className="welcome-copy">
-              <p className="eyebrow">
-               YOUR CAMPUS MARKETPLACE
-              </p>
+  <div className="welcome-content">
+    <p className="eyebrow">YOUR CAMPUS MARKETPLACE</p>
 
-              <h1>
-                Everything you need,
-                <br />
-                just a room away.
-              </h1>
+    <h1>
+      Everything you need,
+      <br />
+      just a room away.
+    </h1>
 
-              <p className="welcome-subtitle">
-                Discover great finds from fellow hostel residents.
-              </p>
+    <p className="welcome-subtitle">
+      Discover great finds from fellow hostel residents.
+    </p>
 
-              <p className="form-subtitle">
-                📍 {profile.hostel} · Room {profile.room}
-              </p>
-              </div>
-            </section>
+    <p className="form-subtitle">
+      📍 {profile.hostel} · Room {profile.room}
+    </p>
+  </div>
+
+  <div className="welcome-image">
+    <img src="/hostel-banner.png" alt="Friends in a college hostel" />
+  </div>
+</section>
 
             <div className="search-box">
               <span>⌕</span>
